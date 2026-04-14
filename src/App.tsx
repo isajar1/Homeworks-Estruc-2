@@ -1,175 +1,294 @@
 import { useMemo, useState } from "react";
-import Tree from "react-d3-tree";
-import type { RawNodeDatum } from "react-d3-tree";
-import {
-  buildTree,
-  containsValue,
-  inOrder,
-  postOrder,
-  preOrder,
-  type BinaryNode,
-} from "./lib/bst";
+import type { ReactNode } from "react";
 import "./styles/main.scss";
 
-function toChartData(node: BinaryNode | null): RawNodeDatum | null {
-  if (!node) {
-    return null;
-  }
+interface MenuNode {
+  id: string;
+  title: string;
+  link: string;
+  content: ReactNode;
+  children?: MenuNode[];
+}
 
-  const children = [toChartData(node.left), toChartData(node.right)].filter(
-    Boolean
-  ) as RawNodeDatum[];
+function OverviewCard({
+  title,
+  text,
+  badge,
+}: {
+  title: string;
+  text: string;
+  badge: string;
+}) {
+  return (
+    <div className="content-card">
+      <span className="badge text-bg-info mb-3">{badge}</span>
+      <h2>{title}</h2>
+      <p className="mb-0">{text}</p>
+    </div>
+  );
+}
 
-  return {
-    name: String(node.value),
-    children,
-  };
+const menuTree: MenuNode[] = [
+  {
+    id: "dashboard",
+    title: "Dashboard",
+    link: "/dashboard",
+    content: (
+      <OverviewCard
+        badge="Home"
+        title="Dashboard"
+        text="Main page for the project. This item belongs to the N-ary menu tree."
+      />
+    ),
+  },
+  {
+    id: "profile",
+    title: "Profile",
+    link: "/profile",
+    content: (
+      <OverviewCard
+        badge="User"
+        title="Profile"
+        text="Profile overview with basic account information."
+      />
+    ),
+    children: [
+      {
+        id: "account",
+        title: "Account",
+        link: "/profile/account",
+        content: (
+          <OverviewCard
+            badge="Profile"
+            title="Account"
+            text="Account settings component rendered from the selected menu node."
+          />
+        ),
+      },
+      {
+        id: "security",
+        title: "Security & Privacy",
+        link: "/profile/security",
+        content: (
+          <OverviewCard
+            badge="Profile"
+            title="Security & Privacy"
+            text="Simple content panel for privacy preferences and security information."
+          />
+        ),
+      },
+      {
+        id: "notifications",
+        title: "Notifications",
+        link: "/profile/notifications",
+        content: (
+          <OverviewCard
+            badge="Profile"
+            title="Notifications"
+            text="Notification center connected to the selected sidebar item."
+          />
+        ),
+      },
+    ],
+  },
+  {
+    id: "messages",
+    title: "Messages",
+    link: "/messages",
+    content: (
+      <OverviewCard
+        badge="Inbox"
+        title="Messages"
+        text="Messages area rendered as a component from the menu item."
+      />
+    ),
+    children: [
+      {
+        id: "inbox",
+        title: "Inbox",
+        link: "/messages/inbox",
+        content: (
+          <OverviewCard
+            badge="Inbox"
+            title="Inbox"
+            text="You can organize messages in a submenu under Messages."
+          />
+        ),
+      },
+      {
+        id: "sent",
+        title: "Sent",
+        link: "/messages/sent",
+        content: (
+          <OverviewCard
+            badge="Inbox"
+            title="Sent"
+            text="Sent items are also represented by a node with title, link and component."
+          />
+        ),
+      },
+    ],
+  },
+  {
+    id: "settings",
+    title: "Settings",
+    link: "/settings",
+    content: (
+      <OverviewCard
+        badge="Config"
+        title="Settings"
+        text="General settings page for the sample project."
+      />
+    ),
+    children: [
+      {
+        id: "theme",
+        title: "Theme",
+        link: "/settings/theme",
+        content: (
+          <OverviewCard
+            badge="Config"
+            title="Theme"
+            text="Theme section for changing colors and interface preferences."
+          />
+        ),
+      },
+      {
+        id: "billing",
+        title: "Billing",
+        link: "/settings/billing",
+        content: (
+          <OverviewCard
+            badge="Config"
+            title="Billing"
+            text="Billing information panel rendered inside the screen area."
+          />
+        ),
+      },
+    ],
+  },
+];
+
+function SidebarItem({
+  item,
+  activeId,
+  openIds,
+  onToggle,
+  onSelect,
+  level = 0,
+}: {
+  item: MenuNode;
+  activeId: string;
+  openIds: string[];
+  onToggle: (id: string) => void;
+  onSelect: (item: MenuNode) => void;
+  level?: number;
+}) {
+  const hasChildren = Boolean(item.children?.length);
+  const isOpen = openIds.includes(item.id);
+
+  return (
+    <div>
+      <button
+        className={`sidebar-item ${activeId === item.id ? "is-active" : ""}`}
+        style={{ paddingLeft: `${1 + level * 1.1}rem` }}
+        onClick={() => {
+          onSelect(item);
+          if (hasChildren) {
+            onToggle(item.id);
+          }
+        }}
+      >
+        <span>{item.title}</span>
+        {hasChildren && <span className="sidebar-arrow">{isOpen ? "-" : "+"}</span>}
+      </button>
+
+      {hasChildren && isOpen && (
+        <div className="submenu-list">
+          {item.children?.map((child) => (
+            <SidebarItem
+              key={child.id}
+              item={child}
+              activeId={activeId}
+              openIds={openIds}
+              onToggle={onToggle}
+              onSelect={onSelect}
+              level={level + 1}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function App() {
-  const [numbersInput, setNumbersInput] = useState("8,3,10,1,6,14,4,7,13");
-  const [searchInput, setSearchInput] = useState("7");
-  const [searchResult, setSearchResult] = useState("");
+  const [selectedItem, setSelectedItem] = useState<MenuNode>(menuTree[0]);
+  const [openIds, setOpenIds] = useState<string[]>(["profile", "messages"]);
 
-  const parsedNumbers = useMemo(
-    () =>
-      numbersInput
-        .split(",")
-        .map((item) => Number(item.trim()))
-        .filter((value) => !Number.isNaN(value)),
-    [numbersInput]
-  );
+  const totalNodes = useMemo(() => {
+    const countNodes = (nodes: MenuNode[]): number =>
+      nodes.reduce(
+        (total, node) => total + 1 + (node.children ? countNodes(node.children) : 0),
+        0
+      );
 
-  const tree = useMemo(() => buildTree(parsedNumbers), [parsedNumbers]);
-  const chartData = useMemo(() => toChartData(tree), [tree]);
-  const preorderList = useMemo(() => preOrder(tree), [tree]);
-  const inorderList = useMemo(() => inOrder(tree), [tree]);
-  const postorderList = useMemo(() => postOrder(tree), [tree]);
+    return countNodes(menuTree);
+  }, []);
 
-  const handleSearch = () => {
-    const target = Number(searchInput);
-
-    if (Number.isNaN(target)) {
-      setSearchResult("Write a valid number.");
-      return;
-    }
-
-    const found = containsValue(tree, target);
-    const message = found
-      ? `The value ${target} is inside the tree.`
-      : `The value ${target} is not in the tree.`;
-
-    console.log(message);
-    setSearchResult(message);
-  };
-
-  const logTraversals = () => {
-    console.log("Preorder:", preorderList);
-    console.log("Inorder:", inorderList);
-    console.log("Postorder:", postorderList);
+  const handleToggle = (id: string) => {
+    setOpenIds((current) =>
+      current.includes(id)
+        ? current.filter((itemId) => itemId !== id)
+        : [...current, id]
+    );
   };
 
   return (
-    <main className="tree-app">
-      <section className="hero">
+    <main className="menu-app">
+      <section className="menu-hero">
         <div>
-          <span className="badge text-bg-info mb-3">Challenge 08</span>
-          <h1>Binary Search Tree</h1>
+          <span className="badge text-bg-info mb-3">Challenge 09</span>
+          <h1>N-ary Sidebar Menu</h1>
           <p className="mb-0">
-            Insert numbers, print traversals and visualize the tree.
+            Sidebar generated from a tree with titles, links, components and submenus.
           </p>
         </div>
-        <button className="btn btn-dark" onClick={logTraversals}>
-          Print in console
-        </button>
+        <div className="hero-stats">
+          <strong>{totalNodes}</strong>
+          <span>menu nodes</span>
+        </div>
       </section>
 
-      <section className="row g-4 mt-1">
-        <div className="col-12 col-lg-4">
-          <div className="card shadow-sm h-100">
-            <div className="card-body p-4">
-              <h2 className="h4">Input data</h2>
-              <label className="form-label mt-3">Series of numbers</label>
-              <textarea
-                className="form-control"
-                rows={5}
-                value={numbersInput}
-                onChange={(event) => setNumbersInput(event.target.value)}
+      <section className="menu-layout">
+        <aside className="sidebar-panel">
+          <div className="sidebar-header">
+            <p className="mb-1 text-uppercase small">Menu Tree</p>
+            <h2 className="h5 mb-0">Sidebar</h2>
+          </div>
+
+          <div className="sidebar-list">
+            {menuTree.map((item) => (
+              <SidebarItem
+                key={item.id}
+                item={item}
+                activeId={selectedItem.id}
+                openIds={openIds}
+                onToggle={handleToggle}
+                onSelect={setSelectedItem}
               />
-              <small className="text-secondary">
-                Use commas. Example: 8,3,10,1,6
-              </small>
+            ))}
+          </div>
+        </aside>
 
-              <div className="mt-4">
-                <label className="form-label">Search a value</label>
-                <div className="d-flex gap-2">
-                  <input
-                    className="form-control"
-                    value={searchInput}
-                    onChange={(event) => setSearchInput(event.target.value)}
-                  />
-                  <button className="btn btn-info text-white" onClick={handleSearch}>
-                    Check
-                  </button>
-                </div>
-              </div>
+        <section className="content-panel">
+          <div className="content-meta">
+            <span className="badge text-bg-dark">{selectedItem.title}</span>
+            <code>{selectedItem.link}</code>
+          </div>
 
-              {searchResult && (
-                <div className="alert alert-light border mt-3 mb-0">
-                  {searchResult}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-
-        <div className="col-12 col-lg-8">
-          <div className="card shadow-sm h-100">
-            <div className="card-body p-4">
-              <h2 className="h4 mb-3">Tree visualization</h2>
-              <div className="tree-wrapper">
-                {chartData ? (
-                  <Tree
-                    data={chartData}
-                    orientation="vertical"
-                    translate={{ x: 280, y: 80 }}
-                    pathFunc="step"
-                    separation={{ siblings: 1.2, nonSiblings: 1.6 }}
-                  />
-                ) : (
-                  <div className="empty-box">Add valid numbers to build the tree.</div>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="row g-4 mt-1">
-        <div className="col-12 col-md-4">
-          <div className="card shadow-sm traversal-card">
-            <div className="card-body">
-              <h3 className="h5">Preorder</h3>
-              <p className="mb-0">{preorderList.join(" -> ") || "Empty"}</p>
-            </div>
-          </div>
-        </div>
-        <div className="col-12 col-md-4">
-          <div className="card shadow-sm traversal-card">
-            <div className="card-body">
-              <h3 className="h5">Inorder</h3>
-              <p className="mb-0">{inorderList.join(" -> ") || "Empty"}</p>
-            </div>
-          </div>
-        </div>
-        <div className="col-12 col-md-4">
-          <div className="card shadow-sm traversal-card">
-            <div className="card-body">
-              <h3 className="h5">Postorder</h3>
-              <p className="mb-0">{postorderList.join(" -> ") || "Empty"}</p>
-            </div>
-          </div>
-        </div>
+          {selectedItem.content}
+        </section>
       </section>
     </main>
   );
